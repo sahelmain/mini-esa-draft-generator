@@ -37,6 +37,29 @@ def _body(text: str) -> Paragraph:
     )
 
 
+_TABLE_HEADER_STYLE = ParagraphStyle(
+    name="TableHeader",
+    fontSize=11,
+    leading=13,
+    alignment=1,
+    textColor=colors.white,
+    fontName="Helvetica-Bold",
+)
+
+_TABLE_BODY_STYLE = ParagraphStyle(
+    name="TableBody",
+    fontSize=10,
+    leading=12,
+    spaceAfter=0,
+)
+
+_TABLE_BODY_CENTER = ParagraphStyle(
+    name="TableBodyCenter",
+    parent=_TABLE_BODY_STYLE,
+    alignment=1,
+)
+
+
 def build_pdf(subject: GeocodeResult, facilities: Iterable[Facility]) -> bytes:
     """Render the executive summary PDF document."""
 
@@ -88,32 +111,40 @@ def build_pdf(subject: GeocodeResult, facilities: Iterable[Facility]) -> bytes:
 
     limited_facilities = facilities[:SUMMARY_LIMIT]
     if limited_facilities:
-        table_data = [["Facility", "Program", "Address", "Distance (mi)"]]
+        table_rows = [
+            [
+                Paragraph("Facility", _TABLE_HEADER_STYLE),
+                Paragraph("Program", _TABLE_HEADER_STYLE),
+                Paragraph("Address", _TABLE_HEADER_STYLE),
+                Paragraph("Distance (mi)", _TABLE_HEADER_STYLE),
+            ]
+        ]
         for facility in limited_facilities:
-            table_data.append(
+            table_rows.append(
                 [
-                    facility.name or "Unknown",
-                    facility.program or "",
-                    facility.address or "",
-                    f"{facility.distance_miles:.2f}",
+                    Paragraph(facility.name or "Unknown", _TABLE_BODY_STYLE),
+                    Paragraph(facility.program or "", _TABLE_BODY_CENTER),
+                    Paragraph(facility.address or "", _TABLE_BODY_STYLE),
+                    Paragraph(f"{facility.distance_miles:.2f}", _TABLE_BODY_CENTER),
                 ]
             )
 
-        table = Table(table_data, colWidths=[2.2 * inch, 1.2 * inch, 2.4 * inch, 1 * inch])
+        table = Table(table_rows, colWidths=[2.3 * inch, 1.1 * inch, 2.8 * inch, 1.0 * inch], repeatRows=1)
         table.setStyle(
             TableStyle(
                 [
                     ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#123C69")),
-                    ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-                    ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
-                    ("ALIGN", (0, 0), (-1, 0), "CENTER"),
-                    ("FONTSIZE", (0, 0), (-1, -1), 10),
-                    ("GRID", (0, 0), (-1, -1), 0.25, colors.grey),
+                    ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#D1D3D4")),
                     ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                    ("ALIGN", (1, 1), (1, -1), "CENTER"),
+                    ("ALIGN", (3, 1), (3, -1), "RIGHT"),
+                    ("LEFTPADDING", (0, 0), (-1, -1), 6),
+                    ("RIGHTPADDING", (0, 0), (-1, -1), 6),
+                    ("BOTTOMPADDING", (0, 0), (-1, -1), 6),
                 ]
             )
         )
-        elements.extend([_heading("Nearby Regulated Facilities"), table])
+        elements.extend([_heading("Nearby Regulated Facilities"), table, Spacer(1, 0.2 * inch)])
 
     doc.build(elements)
     return buffer.getvalue()

@@ -25,6 +25,7 @@ mini-esa-report.pdf   # Sample output for 5810 W Flagler St, Miami, FL
 - Python 3.12+
 - `pip` (latest)
 - macOS or Linux recommended (developed on macOS 25.1)
+- Optional: OpenAI API key (`OPENAI_API_KEY`) for AI-authored narratives
 
 ## Setup
 
@@ -45,6 +46,7 @@ Launch the FastAPI server with Uvicorn:
 cd backend
 source .venv/bin/activate
 export PYTHONPATH=$(pwd)
+export OPENAI_API_KEY="<your-openai-key>"  # Optional, enables LLM narrative copy
 uvicorn app.main:app --reload
 ```
 
@@ -69,9 +71,18 @@ curl -X POST "http://localhost:8000/generate-report" \
 
 The response is a binary PDF stream containing the executive summary. The `radiusMiles` field is optional; it defaults to `0.5` miles when omitted.
 
+### AI Narrative Generation (Optional)
+
+If `OPENAI_API_KEY` is set, the service calls OpenAI (model `gpt-4o-mini`) to draft:
+
+- The subject property description, tailored to the geocoded address.
+- A conditional findings summary based on the nearby EPA-regulated facilities.
+
+If the key is omitted or a call fails, the generator falls back to deterministic templated language so the workflow continues offline.
+
 ## Data Source
 
-Facility data is retrieved from the EPA Facility Registry Service (FRS) ArcGIS REST API layer `OEI/FRS_INTERESTS`[^1]. The client queries for facilities within the supplied radius, then computes haversine distances between the subject property and each facility before rendering them in the report table.
+Facility data is retrieved from the EPA Facility Registry Service (FRS) ArcGIS REST API layer `OEI/FRS_INTERESTS`[^1]. The backend issues a point-radius query (geometry type `esriGeometryPoint`) centered on the subject coordinates with the user-provided radius. Results are normalized into Pydantic models and enriched with haversine distances before rendering in the PDF table.
 
 [^1]: EPA Facility Registry Service (FRS) ArcGIS REST Services Directory – <https://geodata.epa.gov/arcgis/rest/services/OEI/FRS_INTERESTS/MapServer>
 

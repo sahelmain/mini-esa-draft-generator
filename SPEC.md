@@ -1,87 +1,58 @@
-# Mini ESA Draft Generator – Technical Spec
+# Mini ESA Draft Generator – Simple Overview
 
-## Goal
-Generate a concise Phase I ESA executive‑summary PDF (1–2 pages) for a single site address by geocoding the property, retrieving nearby EPA‑regulated facilities, and rendering a clean report. Optional: use OpenAI to draft the narrative sections.
+## What the tool does
+Given a site address, the backend geocodes the property, checks nearby EPA Facility Registry Service (FRS) records within a 0.5 mile radius, and returns a 1–2 page PDF executive summary. The report includes:
+- Property title + address + generation date
+- Subject property description (templated text or optional OpenAI narrative)
+- Conditional findings summary (templated or optional OpenAI narrative)
+- Table of nearby regulated facilities (name, program, address, distance in miles)
 
-## Inputs
-- Address (string, required)
-- Radius (miles, optional, default 0.5)
+## How it works
+1. **Geocode** the address using OpenStreetMap Nominatim to get latitude/longitude.
+2. **Fetch facilities** from the EPA FRS ArcGIS API using a point-radius query.
+3. **Compute distances** between the subject property and each facility (haversine).
+4. **Generate narrative** sections with OpenAI GPT‑4o Mini if an API key is present (otherwise fall back to a safe template).
+5. **Render the PDF** with ReportLab and send the binary response back to the caller.
 
-## Outputs
-- application/pdf byte stream containing:
-  - Title (Mini ESA Executive Summary) + Site Address + Date
-  - Subject Property Description (LLM‑authored when enabled; otherwise deterministic text)
-  - Conditional Findings Summary (LLM‑authored when enabled; otherwise deterministic text)
-  - Table of nearby facilities (name, program, address, distance in miles)
+## Main API endpoint
+- `POST /generate-report`
+```json
+{
+  "address": "5810 W Flagler St, Miami, FL 33144, USA",
+  "radiusMiles": 0.5
+}
+```
+- Response: PDF byte stream
+- Errors: validation errors if address is empty or radius <= 0, or upstream service failures.
 
-## External Data Sources
-- Geocoding: OpenStreetMap Nominatim (HTTPS GET, json)
-- Facilities: EPA Facility Registry Service (FRS) ArcGIS REST service
-  - Layer: `OEI/FRS_INTERESTS/MapServer/8`
-  - Point‑radius query with `esriGeometryPoint` and `distance` in statute miles
+## Important files
+- `app/main.py` – FastAPI app, CORS, `/generate-report`
+- `app/geocoding.py` – Nominatim client
+- `app/epa_frs.py` – EPA FRS client + distance calculations
+- `app/narrative.py` – optional OpenAI narrative helpers
+- `app/report.py` – PDF layout logic
+- `frontend/` – optional React frontend hitting http://localhost:8000
+- `streamlit_app.py` – optional Streamlit frontend (configurable `BACKEND_URL`)
 
-## API Surface (FastAPI)
-- `GET /health` → `{ "status": "ok" }`
-- `POST /generate-report` (JSON)
-  ```json
-  { "address": "5810 W Flagler St, Miami, FL 33144, USA", "radiusMiles": 0.5 }
-  ```
-  Returns: `application/pdf` bytes
-
-## Data Flow
-1) Geocode address → lat/lon (Nominatim)
-2) Query FRS for facilities within radius → normalize records
-3) Compute haversine distance (subject ↔ facility)
-4) Optional narrative generation (OpenAI GPT‑4o‑mini) for:
-   - Subject description
-   - Conditional findings summary
-   (Fallback to deterministic copy if the key is not set or calls fail)
-5) Render PDF with ReportLab (title, sections, table) and return
-
-## Key Modules
-- `app/geocoding.py`: async Nominatim client (`geocode_address`)
-- `app/epa_frs.py`: async FRS client (`fetch_facilities`) + haversine
-- `app/narrative.py`: optional OpenAI chat completions (subject + findings)
-- `app/report.py`: PDF builder (`build_pdf`) with styled table (no column bleed)
-- `app/main.py`: FastAPI app + CORS middleware + `/generate-report`
-- `app/models.py`: `GeocodeResult`, `Facility`
-- `app/schemas.py`: `ReportRequest`
-
-## PDF Layout
-- Title page header, normalized address, generation date
-- Section: Subject Property Description
-- Section: Conditional Findings Summary
-- Section: Nearby Regulated Facilities (table; columns: Facility | Program | Address | Distance (mi))
-  - Column widths tuned to prevent overflow; header row repeated if paginated
-
-## Configuration
-- `DEFAULT_RADIUS_MILES=0.5`
-- `OPENAI_MODEL=gpt-4o-mini`
-- Optional env vars:
-  - `OPENAI_API_KEY` (enables LLM narratives)
-  - `BACKEND_URL` (used by Streamlit client)
-
-## Testing
-- `backend/tests/test_geocoding.py` – happy‑path geocoding
-- `backend/tests/test_epa_frs.py` – facility fetch + distance + input validation
-- Run: `cd backend && source .venv/bin/activate && export PYTHONPATH=$(pwd) && pytest`
-
-## Local Run (Backend)
+## Setup (backend)
 ```
 cd backend
 python3 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 export PYTHONPATH=$(pwd)
-# Optional (for LLM copy): export OPENAI_API_KEY=...
+# Optional: export OPENAI_API_KEY=...
 uvicorn app.main:app --reload
 ```
 
-## Optional UIs
-- React (Vite + Tailwind) in `frontend/` (talks to `http://localhost:8000` by default)
-- Streamlit app at repo root `streamlit_app.py` (set `BACKEND_URL` if backend is hosted)
+## Tests
+```
+cd backend
+source .venv/bin/activate
+export PYTHONPATH=$(pwd)
+pytest
+```
 
-## Assumptions & Notes
-- Single address scope; no multi‑site batching
-- Public datasets only; no API keys for FRS/Nominatim
-- LLM is optional and never blocks report generation
-- Table limited to top N records (currently 8) for readability
+## Notes
+- Only public data sources (OpenStreetMap + EPA FRS)
+- No OpenAI key required (fallback text is used)
+- Facility table limited to ~8 entries for readability

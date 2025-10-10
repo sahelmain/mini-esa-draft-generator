@@ -9,3 +9,5 @@ EPA_FRS_LAYER_URL = (
 
 DEFAULT_RADIUS_MILES = 0.5
 
+OPENAI_MODEL = "gpt-4o-mini"
+

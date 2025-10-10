@@ -2,16 +2,31 @@
 
 from __future__ import annotations
 
+import os
+
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import Response
+from openai import AsyncOpenAI
 
 from . import config
 from .epa_frs import FacilityFetchError, fetch_facilities
 from .geocoding import GeocodingError, geocode_address
 from .report import build_pdf
 from .schemas import ReportRequest
+from .narrative import (
+    NarrativeError,
+    generate_findings_summary,
+    generate_subject_description,
+)
 
 app = FastAPI(title="Mini ESA Draft Generator", version="1.0.0")
+
+
+def _build_openai_client() -> AsyncOpenAI | None:
+    api_key = os.getenv("OPENAI_API_KEY")
+    if not api_key:
+        return None
+    return AsyncOpenAI(api_key=api_key)
 
 
 @app.get("/health")
@@ -28,15 +43,35 @@ async def generate_report(payload: ReportRequest) -> Response:
     radius = payload.radiusMiles or config.DEFAULT_RADIUS_MILES
 
     try:
-        geocode_task = geocode_address(payload.address)
-        geocode = await geocode_task
+        geocode = await geocode_address(payload.address)
         facilities = await fetch_facilities(geocode.latitude, geocode.longitude, radius)
     except GeocodingError as exc:
         raise HTTPException(status_code=400, detail=f"Geocoding failed: {exc}") from exc
     except FacilityFetchError as exc:
         raise HTTPException(status_code=400, detail=f"Facility lookup failed: {exc}") from exc
 
-    pdf_bytes = build_pdf(geocode, facilities)
+    client = _build_openai_client()
+    description_text = None
+    findings_text = None
+
+    if client is not None:
+        try:
+            description_text, findings_text = await asyncio.gather(
+                generate_subject_description(client, geocode),
+                generate_findings_summary(client, geocode, facilities),
+            )
+        except NarrativeError as exc:
+            # Fallback to deterministic copy if the LLM call fails.
+            description_text = None
+            findings_text = None
+            app.logger.warning("Narrative generation failed: %s", exc)
+
+    pdf_bytes = build_pdf(
+        geocode,
+        facilities,
+        description_text=description_text,
+        findings_text=findings_text,
+    )
     headers = {"Content-Disposition": 'attachment; filename="mini-esa-report.pdf"'}
     return Response(content=pdf_bytes, media_type="application/pdf", headers=headers)
 

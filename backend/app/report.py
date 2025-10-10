@@ -60,7 +60,13 @@ _TABLE_BODY_CENTER = ParagraphStyle(
 )
 
 
-def build_pdf(subject: GeocodeResult, facilities: Iterable[Facility]) -> bytes:
+def build_pdf(
+    subject: GeocodeResult,
+    facilities: Iterable[Facility],
+    *,
+    description_text: str | None = None,
+    findings_text: str | None = None,
+) -> bytes:
     """Render the executive summary PDF document."""
 
     facilities = list(facilities)
@@ -80,32 +86,38 @@ def build_pdf(subject: GeocodeResult, facilities: Iterable[Facility]) -> bytes:
         Spacer(1, 1.0 * inch),
     ]
 
-    description = (
+    default_description = (
         "The subject property sits within an urban corridor of Miami-Dade County characterized by mixed "
         "commercial development along West Flagler Street. Nearby uses include retail plazas, dry cleaning "
         "operations, automotive services, and multifamily housing."
     )
-    elements.extend([_heading("Subject Property Description"), _body(description)])
-
-    if facilities:
-        facility_count = len(facilities)
-        facility_text = (
-            f"A screening of EPA's Facility Registry Service within roughly half a mile identified {facility_count} "
-            "regulated facility records. Many listings represent dry cleaners and fuel stations, which commonly "
-            "handle chlorinated solvents and petroleum products."
-        )
-    else:
-        facility_text = (
-            "No Facility Registry Service records were identified within the screening radius."
-        )
-    conditions = (
-        "These observations rely solely on public datasets and do not constitute a full ASTM-compliant assessment. "
-        "Commissioning a Phase I Environmental Site Assessment is recommended to confirm current site conditions."
+    elements.extend(
+        [
+            _heading("Subject Property Description"),
+            _body(description_text or default_description),
+        ]
     )
+
+    if findings_text is None:
+        if facilities:
+            facility_count = len(facilities)
+            facility_text = (
+                f"A screening of EPA's Facility Registry Service within roughly half a mile identified {facility_count} "
+                "regulated facility records. Many listings represent dry cleaners and fuel stations, which commonly "
+                "handle chlorinated solvents and petroleum products."
+            )
+        else:
+            facility_text = "No Facility Registry Service records were identified within the screening radius."
+        conditions = (
+            "These observations rely solely on public datasets and do not constitute a full ASTM-compliant assessment. "
+            "Commissioning a Phase I Environmental Site Assessment is recommended to confirm current site conditions."
+        )
+        findings_text = f"{facility_text} {conditions}"
+
     elements.extend(
         [
             _heading("Conditional Findings Summary"),
-            _body(f"{facility_text} {conditions}"),
+            _body(findings_text),
         ]
     )
 

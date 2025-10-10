@@ -10,7 +10,7 @@ function App() {
   const [radius, setRadius] = useState("0.5");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
-  const [pdfUrl, setPdfUrl] = useState<string | null>(null);
+  const [pdfUrl, setPdfUrl] = useState(null);
 
   const handleSubmit = async (event) => {
     event.preventDefault();

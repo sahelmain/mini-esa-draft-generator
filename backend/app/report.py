@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timezone
 from io import BytesIO
 from typing import Iterable
+from xml.sax.saxutils import escape
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import letter
@@ -12,6 +13,7 @@ from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import inch
 from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
+from .config import DEFAULT_RADIUS_MILES
 from .models import Facility, GeocodeResult
 
 SUMMARY_LIMIT = 8
@@ -32,7 +34,7 @@ def _heading(text: str, size: int = 14) -> Paragraph:
 
 def _body(text: str) -> Paragraph:
     return Paragraph(
-        text,
+        escape(text),
         ParagraphStyle(name="BodyText", fontSize=11, leading=14, spaceAfter=6),
     )
 
@@ -64,6 +66,7 @@ def build_pdf(
     subject: GeocodeResult,
     facilities: Iterable[Facility],
     *,
+    radius_miles: float = DEFAULT_RADIUS_MILES,
     description_text: str | None = None,
     findings_text: str | None = None,
 ) -> bytes:
@@ -80,16 +83,16 @@ def build_pdf(
         Spacer(1, 1.5 * inch),
         Paragraph("Mini ESA Executive Summary", title_style),
         Spacer(1, 0.3 * inch),
-        Paragraph(subject.address, subtitle_style),
+        Paragraph(escape(subject.address), subtitle_style),
         Spacer(1, 0.2 * inch),
-        Paragraph(datetime.utcnow().strftime("Generated %B %d, %Y"), subtitle_style),
+        Paragraph(datetime.now(timezone.utc).strftime("Generated %B %d, %Y"), subtitle_style),
         Spacer(1, 1.0 * inch),
     ]
 
     default_description = (
-        "The subject property sits within an urban corridor of Miami-Dade County characterized by mixed "
-        "commercial development along West Flagler Street. Nearby uses include retail plazas, dry cleaning "
-        "operations, automotive services, and multifamily housing."
+        f"The geocoder located the subject property at latitude {subject.latitude:.5f} "
+        f"and longitude {subject.longitude:.5f}. This desk review does not establish "
+        "the property's current use or surrounding land uses."
     )
     elements.extend(
         [
@@ -99,15 +102,13 @@ def build_pdf(
     )
 
     if findings_text is None:
-        if facilities:
-            facility_count = len(facilities)
-            facility_text = (
-                f"A screening of EPA's Facility Registry Service within roughly half a mile identified {facility_count} "
-                "regulated facility records. Many listings represent dry cleaners and fuel stations, which commonly "
-                "handle chlorinated solvents and petroleum products."
-            )
-        else:
-            facility_text = "No Facility Registry Service records were identified within the screening radius."
+        count = len(facilities)
+        unit = "mile" if radius_miles == 1 else "miles"
+        record = "record" if count == 1 else "records"
+        facility_text = (
+            f"EPA's Facility Registry Service returned {count} facility {record} "
+            f"within {radius_miles:g} {unit} of the geocoded location."
+        )
         conditions = (
             "These observations rely solely on public datasets and do not constitute a full ASTM-compliant assessment. "
             "Commissioning a Phase I Environmental Site Assessment is recommended to confirm current site conditions."
@@ -134,9 +135,9 @@ def build_pdf(
         for facility in limited_facilities:
             table_rows.append(
                 [
-                    Paragraph(facility.name or "Unknown", _TABLE_BODY_STYLE),
-                    Paragraph(facility.program or "", _TABLE_BODY_CENTER),
-                    Paragraph(facility.address or "", _TABLE_BODY_STYLE),
+                    Paragraph(escape(facility.name or "Unknown"), _TABLE_BODY_STYLE),
+                    Paragraph(escape(facility.program or ""), _TABLE_BODY_CENTER),
+                    Paragraph(escape(facility.address or ""), _TABLE_BODY_STYLE),
                     Paragraph(f"{facility.distance_miles:.2f}", _TABLE_BODY_CENTER),
                 ]
             )

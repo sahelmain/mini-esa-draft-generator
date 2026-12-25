@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import logging
 import os
 
 from fastapi import FastAPI, HTTPException
@@ -19,6 +21,8 @@ from .narrative import (
     generate_findings_summary,
     generate_subject_description,
 )
+
+logger = logging.getLogger(__name__)
 
 app = FastAPI(title="Mini ESA Draft Generator", version="1.0.0")
 
@@ -67,20 +71,22 @@ async def generate_report(payload: ReportRequest) -> Response:
     findings_text = None
 
     if client is not None:
-        try:
-            description_text, findings_text = await asyncio.gather(
-                generate_subject_description(client, geocode),
-                generate_findings_summary(client, geocode, facilities),
-            )
-        except NarrativeError as exc:
-            # Fallback to deterministic copy if the LLM call fails.
-            description_text = None
-            findings_text = None
-            app.logger.warning("Narrative generation failed: %s", exc)
+        # Wait for both requests before closing the shared client, even if one fails.
+        async with client:
+            try:
+                async with asyncio.TaskGroup() as group:
+                    description = group.create_task(generate_subject_description(client, geocode))
+                    findings = group.create_task(generate_findings_summary(client, geocode, facilities))
+            except* NarrativeError as errors:
+                logger.warning("Using template text after narrative failure: %s", errors.exceptions[0])
+            else:
+                description_text = description.result()
+                findings_text = findings.result()
 
     pdf_bytes = build_pdf(
         geocode,
         facilities,
+        radius_miles=radius,
         description_text=description_text,
         findings_text=findings_text,
     )

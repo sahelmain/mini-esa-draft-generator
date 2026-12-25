@@ -37,3 +37,10 @@ async def test_fetch_facilities_invalid_radius():
     with pytest.raises(FacilityFetchError):
         await fetch_facilities(25.7706034, -80.2902, 0)
 
+
+@pytest.mark.asyncio
+async def test_service_error_is_not_an_empty_result(httpx_mock):
+    httpx_mock.add_response(json={"error": {"code": 400, "message": "Bad query"}})
+
+    with pytest.raises(FacilityFetchError):
+        await fetch_facilities(25.7706034, -80.2902, 0.5)

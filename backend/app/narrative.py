@@ -17,8 +17,8 @@ class NarrativeError(RuntimeError):
 async def generate_subject_description(client: AsyncOpenAI, subject: GeocodeResult) -> str:
     prompt = (
         "You are drafting a Phase I ESA executive summary. Write a concise paragraph describing "
-        "the area around the subject property using the provided address. Focus on land use character, "
-        "nearby commercial activity, and access. Avoid speculation beyond the address."
+        "the geocoded property using only the supplied address and coordinates. "
+        "Do not infer land use, local businesses, access, or environmental conditions."
     )
     try:
         response = await client.chat.completions.create(
@@ -31,7 +31,8 @@ async def generate_subject_description(client: AsyncOpenAI, subject: GeocodeResu
                 {
                     "role": "user",
                     "content": (
-                        f"{prompt}\n\nSubject address: {subject.address}"
+                        f"{prompt}\n\nSubject address: {subject.address}\n"
+                        f"Coordinates: {subject.latitude}, {subject.longitude}"
                     ),
                 },
             ],

@@ -54,8 +54,8 @@ async def fetch_facilities(latitude: float, longitude: float, radius_miles: floa
         payload: dict[str, Any] = response.json()
 
     features = payload.get("features")
-    if not features:
-        return []
+    if "error" in payload or not isinstance(features, list):
+        raise FacilityFetchError("invalid response from EPA facility service")
 
     results: list[Facility] = []
     for item in features:
